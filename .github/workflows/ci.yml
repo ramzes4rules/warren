@@ -152,6 +152,10 @@ jobs:
           # New-LocalUser adds the account to no group; logons need Users.
           Add-LocalGroupMember -Group Users -Member warren
           Start-Service sshd
+          # The runner image limits logins with AllowGroups: lift it.
+          $cfg = "$env:ProgramData\ssh\sshd_config"
+          (Get-Content $cfg) | Where-Object { $_ -notmatch '^\s*AllowGroups' } | Set-Content $cfg
+          Restart-Service sshd
           & "$env:WINDIR\System32\OpenSSH\sshd.exe" -V 2>&1 | Write-Host
           @'
           [{"name": "win32-openssh", "addr": "127.0.0.1:22", "user": "warren",

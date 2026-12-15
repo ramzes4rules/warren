@@ -116,6 +116,24 @@ func roundTrip(t testing.TB, network, addr, msg string) {
 	check(t, c, msg)
 }
 
+// tryRoundTrip is roundTrip that reports failure instead of failing.
+func tryRoundTrip(network, addr, msg string) bool {
+	c, err := net.DialTimeout(network, addr, 2*time.Second)
+	if err != nil {
+		return false
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.WriteString(c, msg); err != nil {
+		return false
+	}
+	if err := c.(interface{ CloseWrite() error }).CloseWrite(); err != nil {
+		return false
+	}
+	got, err := io.ReadAll(c)
+	return err == nil && string(got) == msg
+}
+
 func check(t testing.TB, c net.Conn, msg string) {
 	t.Helper()
 	if _, err := io.WriteString(c, msg); err != nil {
@@ -676,15 +694,12 @@ func TestPoolReconnect(t *testing.T) {
 
 	for round := range 3 {
 		roundTrip(t, "tcp", local.Addr().String(), fmt.Sprint("local ", round))
-		waitFor(t, "remote listener", func() bool {
-			conn, err := net.Dial("tcp", port)
-			if err != nil {
-				return false
-			}
-			conn.Close()
-			return true
+		// The server tears down the old connection's listener on its own
+		// schedule: a dial may still reach it just before it goes. Wait for
+		// a full round trip through the new one.
+		waitFor(t, "remote forward", func() bool {
+			return tryRoundTrip("tcp", port, fmt.Sprint("remote ", round))
 		})
-		roundTrip(t, "tcp", port, fmt.Sprint("remote ", round))
 		s.DropConnections()
 	}
 	select {
