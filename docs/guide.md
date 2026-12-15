@@ -368,10 +368,12 @@ Other common cases:
   ignore them; cancel the context instead.
 - **Dropbear and remote forwards:** Dropbear never releases a remote
   forward before the connection ends.
-- **Win32-OpenSSH and host names in tunnels:** the server resolves a name
-  such as `localhost` to `::1` first and does not fall back to `127.0.0.1`
-  when the target listens on IPv4 only: the connection opens and closes
-  without data. Use the address.
+- **Win32-OpenSSH and failed targets:** the server confirms a tunnel
+  connection before it connects to the target, so an unreachable target
+  is not a `*ssh.ChannelOpenError` but a connection that ends at once (EOF);
+  SOCKS clients see a successful connect, then EOF. It also resolves
+  `localhost` to `::1` first: if the target listens on IPv4 only, use
+  `127.0.0.1`.
 - **Win32-OpenSSH `home-directory`:** announced but refused by 9.5;
   `sftp.Client.HomeDir` falls back to `expand-path` and the start
   directory.

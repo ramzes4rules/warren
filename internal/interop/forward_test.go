@@ -193,12 +193,15 @@ func TestInteropForward(t *testing.T) {
 			}
 			defer d.Close()
 			socks, _ := proxy.SOCKS5("tcp", d.Addr().String(), nil, proxy.Direct)
+			// Win32-OpenSSH (seen with 9.5) confirms direct-tcpip before it
+			// connects, then closes the channel if the connect fails; it
+			// resolves "localhost" to ::1 first, where the target does not
+			// listen. So by name, and to a closed port, it gives an open
+			// channel and EOF instead of a refusal.
+			win32 := strings.Contains(c.Info().ServerVersion, "_for_Windows")
 			for _, host := range []string{"127.0.0.1", "localhost"} {
-				if host == "localhost" && strings.Contains(c.Info().ServerVersion, "_for_Windows") {
-					// Win32-OpenSSH resolves "localhost" to ::1 first; the
-					// target listens on IPv4 only, and the server closes the
-					// channel without trying 127.0.0.1 (seen with 9.5).
-					t.Log("SOCKS by name skipped: Win32-OpenSSH does not fall back from ::1 to 127.0.0.1")
+				if host == "localhost" && win32 {
+					t.Log("SOCKS by name skipped: Win32-OpenSSH reports a failed connect as EOF")
 					continue
 				}
 				conn, err := socks.Dial("tcp", net.JoinHostPort(host, remotePort))
@@ -210,10 +213,16 @@ func TestInteropForward(t *testing.T) {
 				}
 			}
 
-			// A refused target is a typed error.
-			_, err = c.DialContext(ctx, "tcp", "127.0.0.1:1")
+			// A refused target is a typed error (Win32-OpenSSH: EOF).
+			conn, err := c.DialContext(ctx, "tcp", "127.0.0.1:1")
 			var oe *ssh.ChannelOpenError
-			if !errors.As(err, &oe) || oe.Reason != ssh.ConnectionFailed {
+			switch {
+			case win32 && err == nil:
+				if n, rerr := conn.Read(make([]byte, 1)); n != 0 || rerr == nil {
+					t.Errorf("Win32-OpenSSH, closed port: read %d, %v; want EOF", n, rerr)
+				}
+				conn.Close()
+			case !errors.As(err, &oe) || oe.Reason != ssh.ConnectionFailed:
 				t.Errorf("dial a closed port: %v", err)
 			}
 
@@ -222,7 +231,10 @@ func TestInteropForward(t *testing.T) {
 			fixed, err := forward.Remote(ctx, c, forward.TCP(serverSide), forward.TCP(echo.Addr().String()))
 			if err == nil {
 				fixed.Close()
-				t.Fatal("listening twice on the same server port: want a refusal")
+				// Windows lets a second socket bind the same port.
+				if !win32 {
+					t.Fatal("listening twice on the same server port: want a refusal")
+				}
 			}
 			rl, err := c.Listen(ctx, "tcp", "127.0.0.1:0")
 			if err != nil {
