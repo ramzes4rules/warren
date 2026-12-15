@@ -1,13 +1,35 @@
 # Release of the root module (tags vX.Y.Z; vt/ and otel/ are tagged
 # separately and need no artifacts: Go fetches modules from the proxy).
-# A library has no binaries: the release carries the source archive, an
-# SPDX SBOM of it and checksums, signed keyless with Sigstore (cosign,
-# GitHub OIDC). Runs from .github/workflows/release.yml.
+# The release carries the source archive, the wssh test client for six
+# platforms, SPDX SBOMs and checksums, signed keyless with Sigstore
+# (cosign, GitHub OIDC). Runs from .github/workflows/release.yml.
 version: 2
 project_name: warren
 
 builds:
-  - skip: true
+  - id: wssh
+    main: ./cmd/wssh
+    binary: wssh
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, windows, darwin]
+    goarch: [amd64, arm64]
+    flags: ["-trimpath"]
+    ldflags: ["-s -w"]
+    # Reproducible: the same commit gives the same bytes.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: wssh
+    ids: [wssh]
+    name_template: "wssh_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - LICENSE
+      - NOTICE
 
 source:
   enabled: true
@@ -19,6 +41,9 @@ sboms:
     artifacts: source
     documents:
       - "{{ .ProjectName }}-{{ .Version }}.spdx.json"
+  - id: wssh
+    artifacts: archive
+    ids: [wssh]
 
 checksum:
   name_template: "checksums.txt"

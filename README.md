@@ -84,6 +84,9 @@ go run ./cmd/wssh -p 2222 user@host mc
 go run ./cmd/wssh -J bastion user@host htop
 ```
 
+Prebuilt `wssh` binaries for Linux, Windows and macOS are attached to each
+[release](https://github.com/ramzes4rules/warren/releases).
+
 ## Example
 
 ```go
