@@ -1,0 +1,79 @@
+# Interoperability test servers. Start: make interop-up (podman or docker).
+# All servers: user "warren", password "warren". Test-only, never expose:
+# ports are bound to 127.0.0.1.
+# Target list for the tests: testenv/targets.json.
+#
+# Healthchecks live here and not in the Dockerfiles: podman builds OCI
+# images, which drop HEALTHCHECK.
+name: warren-interop
+
+x-port-check: &port-check
+  test: ["CMD", "nc", "-z", "127.0.0.1", "22"]
+  interval: 2s
+  timeout: 2s
+  retries: 15
+
+services:
+  # OpenSSH 9.9
+  openssh9:
+    build:
+      context: openssh
+      args: { ALPINE: "3.21" }
+    ports: ["127.0.0.1:2201:22"]
+    healthcheck: *port-check
+
+  # OpenSSH 10.x: mlkem768x25519-sha256 is the default key exchange
+  openssh10:
+    build:
+      context: openssh
+      args: { ALPINE: "3.23" }
+    ports: ["127.0.0.1:2202:22"]
+    healthcheck: *port-check
+
+  dropbear:
+    build: dropbear
+    ports: ["127.0.0.1:2203:22"]
+    healthcheck: *port-check
+
+  # Fedora/RHEL OpenSSH: FIPS-approved post-quantum key exchange
+  # (mlkem768nistp256-sha256), the target of the FIPS profile.
+  fedora:
+    build: fedora
+    ports: ["127.0.0.1:2206:22"]
+    healthcheck: *port-check
+
+  # Old network equipment: SHA-1 kex, ssh-rsa, CBC only (compat profile)
+  legacy:
+    build: legacy
+    ports: ["127.0.0.1:2204:22"]
+    healthcheck: *port-check
+
+  # Kerberos KDC + sshd with gssapi-with-mic. The FQDN must match the host
+  # principal host/gss.warren.test@WARREN.TEST.
+  gssapi:
+    build: gssapi
+    hostname: gss.warren.test
+    ports:
+      - "127.0.0.1:2205:22"
+      - "127.0.0.1:8888:88/tcp"
+      - "127.0.0.1:8888:88/udp"
+    healthcheck:
+      test: ["CMD", "/entrypoint.sh", "check"]
+      interval: 3s
+      timeout: 10s
+      retries: 20
+
+  # Active Directory (Samba AD DC) as the KDC, sshd with a keytab exported
+  # from the domain: GSSAPI against AD, not only an MIT test KDC.
+  ad:
+    build: ad
+    hostname: ad.ad.warren.test
+    ports:
+      - "127.0.0.1:2207:22"
+      - "127.0.0.1:8889:88/tcp"
+      - "127.0.0.1:8889:88/udp"
+    healthcheck:
+      test: ["CMD", "/entrypoint.sh", "check"]
+      interval: 3s
+      timeout: 10s
+      retries: 30

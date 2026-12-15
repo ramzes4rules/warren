@@ -1,0 +1,29 @@
+# SFTP throughput against OpenSSH's sftp client (v1.0 criterion: >= 80% in
+# both directions), weekly and on demand. Shared runners are noisy: the
+# test takes the best of three runs per side.
+name: bench
+on:
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sftp:
+    runs-on: ubuntu-24.04
+    env:
+      ENGINE: docker
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.x"
+      - run: make interop-up
+      # Docker forwards published ports into the container's eth0, and
+      # netem there delays one direction only: 10 ms is the whole RTT.
+      - name: 1 Gbit/s, 10 ms RTT
+        run: DEV=eth0 DELAY=10ms make interop-bench
+      - name: No shaping (CPU-bound)
+        run: RATE= DELAY= make interop-bench
+      - if: always()
+        run: make interop-down

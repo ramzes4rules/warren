@@ -1,0 +1,18 @@
+# Defaults of the installed OpenSSH, plus what the interop tests need.
+Port 22
+HostKey /etc/ssh/ssh_host_ed25519_key
+HostKey /etc/ssh/ssh_host_ecdsa_key
+HostKey /etc/ssh/ssh_host_rsa_key
+PasswordAuthentication yes
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+AllowTcpForwarding yes
+AllowAgentForwarding yes
+GatewayPorts no
+StreamLocalBindUnlink yes
+AcceptEnv LANG LC_* COLORTERM
+Subsystem sftp internal-sftp
+LogLevel VERBOSE
+# OpenSSH 9.8+: negative tests (wrong password) must not lock the test
+# client out for the next tests.
+PerSourcePenalties no

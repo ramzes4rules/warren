@@ -1,0 +1,18 @@
+warren
+Copyright 2026 The warren Authors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes software developed by The Go Authors:
+
+  internal/xssh — a fork of golang.org/x/crypto/ssh and
+  golang.org/x/crypto/internal/poly1305, distributed under the BSD 3-Clause
+  license. The original license text is in internal/xssh/LICENSE and the
+  patent grant in internal/xssh/PATENTS. Our changes to it are kept as
+  patches in patches/xssh.
+
+Third-party dependency under a non-permissive license:
+
+  github.com/hashicorp/go-uuid — MPL-2.0, used unmodified, pulled in by
+  github.com/jcmturner/gokrb5/v8 for ssh/auth/gssapi. Its source code is
+  available at https://github.com/hashicorp/go-uuid.

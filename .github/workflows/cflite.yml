@@ -1,0 +1,36 @@
+# Continuous fuzzing with ClusterFuzzLite: short runs on pull requests that
+# touch Go code, longer batch runs daily. Targets: .clusterfuzzlite/build.sh
+# (the same as make fuzz). Crashes are reported as SARIF code-scanning
+# alerts and kept as artifacts.
+name: fuzz
+on:
+  pull_request:
+    paths: ["**.go", "go.mod", "go.sum", ".clusterfuzzlite/**"]
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  security-events: write
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+      cancel-in-progress: true
+    steps:
+      - name: Build fuzzers
+        id: build
+        uses: google/clusterfuzzlite/actions/build_fuzzers@v1
+        with:
+          language: go
+          sanitizer: address
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Run fuzzers
+        uses: google/clusterfuzzlite/actions/run_fuzzers@v1
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          fuzz-seconds: ${{ github.event_name == 'pull_request' && 300 || 3600 }}
+          mode: ${{ github.event_name == 'pull_request' && 'code-change' || 'batch' }}
+          sanitizer: address
+          output-sarif: true

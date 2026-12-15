@@ -1,0 +1,17 @@
+Port 22
+HostKey /etc/ssh/ssh_host_ed25519_key
+HostKey /etc/ssh/ssh_host_ecdsa_key
+HostKey /etc/ssh/ssh_host_rsa_key
+PasswordAuthentication yes
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+UsePAM no
+AllowTcpForwarding yes
+AllowAgentForwarding yes
+AcceptEnv LANG LC_* COLORTERM
+Subsystem sftp internal-sftp
+LogLevel VERBOSE
+# Offer the FIPS-approved hybrids explicitly, first.
+KexAlgorithms ^mlkem768nistp256-sha256,mlkem1024nistp384-sha384
+# OpenSSH 9.8+: negative tests must not lock the client out.
+PerSourcePenalties no

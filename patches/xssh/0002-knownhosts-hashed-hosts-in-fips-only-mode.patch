@@ -1,0 +1,48 @@
+ssh/knownhosts: hash host names outside strict FIPS 140 enforcement
+
+The known_hosts format fixes HMAC-SHA1 for hashed host names
+(HashKnownHosts yes, the default on Debian and Ubuntu). With
+GODEBUG=fips140=only the Go FIPS module panics on HMAC-SHA1, so matching
+any hashed entry crashed the program.
+
+Hashing only obscures host names from readers of the file; it is not a
+security function. Run just the HMAC under fips140.WithoutEnforcement.
+Signature checks (certificates, host keys) stay enforced.
+
+Upstream: to be sent to golang.org/x/crypto (Gerrit CL: TBD).
+
+diff --git a/internal/xssh/knownhosts/knownhosts.go b/internal/xssh/knownhosts/knownhosts.go
+index 3dc8b76..6419429 100644
+--- a/internal/xssh/knownhosts/knownhosts.go
++++ b/internal/xssh/knownhosts/knownhosts.go
+@@ -10,6 +10,7 @@ package knownhosts
+ import (
+ 	"bufio"
+ 	"bytes"
++	"crypto/fips140"
+ 	"crypto/hmac"
+ 	"crypto/rand"
+ 	"crypto/sha1"
+@@ -539,10 +540,19 @@ func encodeHash(typ string, salt []byte, hash []byte) string {
+ }
+ 
+ // See https://android.googlesource.com/platform/external/openssh/+/ab28f5495c85297e7a597c1ba62e996416da7c7e/hostfile.c#120
++//
++// The OpenSSH format fixes HMAC-SHA1. Hashing host names only hides them
++// from casual readers of the file; it protects nothing cryptographically,
++// so it runs outside strict FIPS 140 enforcement, which would otherwise
++// panic on HMAC-SHA1 with GODEBUG=fips140=only.
+ func hashHost(hostname string, salt []byte) []byte {
+-	mac := hmac.New(sha1.New, salt)
+-	mac.Write([]byte(hostname))
+-	return mac.Sum(nil)
++	var sum []byte
++	fips140.WithoutEnforcement(func() {
++		mac := hmac.New(sha1.New, salt)
++		mac.Write([]byte(hostname))
++		sum = mac.Sum(nil)
++	})
++	return sum
+ }
+ 
+ type hashedHost struct {

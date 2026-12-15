@@ -1,0 +1,40 @@
+# Daily vulnerability scan: the 72-hour SLA for x/crypto security releases
+# starts when the advisory is published, not when someone next pushes.
+name: Security
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["go.mod", "go.sum", "internal/xssh/UPSTREAM"]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  vulncheck:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.x"
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+      - name: govulncheck (module + fork upstream)
+        id: vuln
+        run: make vuln 2>&1 | tee vuln.txt
+      - name: Fuzz parsers (2 minutes each)
+        run: make fuzz FUZZTIME=2m
+      - name: Open an issue
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Security: known vulnerabilities ($(date -u +%F))"
+          gh issue list --label security --state open --json title -q '.[].title' | grep -qx "$title" && exit 0
+          gh issue create --label security --title "$title" --body "$(printf 'SLA: release within 72 hours.\n\n```\n%s\n```' "$(tail -60 vuln.txt)")"

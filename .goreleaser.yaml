@@ -1,0 +1,46 @@
+# Release of the root module (tags vX.Y.Z; vt/ and otel/ are tagged
+# separately and need no artifacts: Go fetches modules from the proxy).
+# A library has no binaries: the release carries the source archive, an
+# SPDX SBOM of it and checksums, signed keyless with Sigstore (cosign,
+# GitHub OIDC). Runs from .github/workflows/release.yml.
+version: 2
+project_name: warren
+
+builds:
+  - skip: true
+
+source:
+  enabled: true
+  name_template: "{{ .ProjectName }}-{{ .Version }}"
+  format: tar.gz
+
+sboms:
+  - id: source
+    artifacts: source
+    documents:
+      - "{{ .ProjectName }}-{{ .Version }}.spdx.json"
+
+checksum:
+  name_template: "checksums.txt"
+
+signs:
+  - id: cosign
+    cmd: cosign
+    artifacts: checksum
+    signature: "${artifact}.sigstore.json"
+    args: ["sign-blob", "--bundle=${signature}", "${artifact}", "--yes"]
+
+release:
+  github:
+    owner: ramzes4rules
+    name: warren
+  # A maintainer reads the notes and publishes.
+  draft: true
+  prerelease: auto
+
+changelog:
+  use: github
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"

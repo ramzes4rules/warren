@@ -1,0 +1,51 @@
+# Weekly rebase of the x/crypto fork (internal/xssh) onto the latest upstream
+# release. Opens a pull request; CI on that PR runs the full test matrix.
+name: xssh sync
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "golang.org/x/crypto version (default: latest)"
+        required: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.x"
+      - name: Resolve version
+        id: v
+        run: |
+          v="${{ inputs.version }}"
+          [ -n "$v" ] || v="$(go list -m -f '{{.Version}}' golang.org/x/crypto@latest)"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Sync
+        id: sync
+        run: |
+          scripts/xssh-sync.sh "${{ steps.v.outputs.version }}"
+          if git diff --quiet; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Open pull request
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          branch="xssh-sync/$VERSION"
+          git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null && { echo "PR branch exists"; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "internal/xssh: sync with golang.org/x/crypto@$VERSION"
+          git push origin "$branch"
+          gh pr create --title "internal/xssh: sync with golang.org/x/crypto@$VERSION" \
+            --body "Automatic weekly sync (scripts/xssh-sync.sh). Check the x/crypto changelog and security announcements before merging."

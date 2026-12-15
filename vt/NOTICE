@@ -1,0 +1,9 @@
+warren/vt
+Copyright 2026 The warren Authors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The terminal emulation is charm.land/cvt, Copyright 2026 Charmbracelet,
+Inc., licensed under the Apache License, Version 2.0. Its other
+dependencies are under the MIT, BSD and Apache-2.0 licenses
+(make licenses checks them).

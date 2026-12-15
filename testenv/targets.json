@@ -1,0 +1,8 @@
+[
+  {"name": "openssh9",  "addr": "127.0.0.1:2201", "user": "warren", "password": "warren", "profile": "modern", "tui": "unix", "forward": "openssh", "sftp": "openssh", "scp": true},
+  {"name": "openssh10", "addr": "127.0.0.1:2202", "user": "warren", "password": "warren", "profile": "modern", "pq": true, "tui": "unix", "forward": "openssh", "sftp": "openssh", "scp": true},
+  {"name": "dropbear",  "addr": "127.0.0.1:2203", "user": "warren", "password": "warren", "profile": "modern", "tui": "unix", "forward": "tcp", "sftp": "openssh", "scp": true},
+  {"name": "legacy",    "addr": "127.0.0.1:2204", "user": "warren", "password": "warren", "profile": "compat", "forward": "openssh", "sftp": "legacy", "scp": true},
+  {"name": "fedora",    "addr": "127.0.0.1:2206", "user": "warren", "password": "warren", "profile": "modern", "pq": true, "pq_fips": true, "forward": "openssh", "sftp": "openssh", "scp": true},
+  {"name": "gssapi",    "addr": "127.0.0.1:2205", "user": "warren", "password": "warren", "profile": "modern"}
+]

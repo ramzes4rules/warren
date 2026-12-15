@@ -1,0 +1,10 @@
+# IDE (personal settings)
+.idea/
+
+# Build/test artifacts
+/bin/
+/dist/
+*.test
+*.out
+coverage.*
+/testenv/.state/

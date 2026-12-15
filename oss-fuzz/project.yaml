@@ -1,0 +1,9 @@
+homepage: "https://github.com/ramzes4rules/warren"
+main_repo: "https://github.com/ramzes4rules/warren"
+language: go
+primary_contact: "" # maintainer address for crash reports: fill in before submitting
+auto_ccs: []
+fuzzing_engines:
+  - libfuzzer
+sanitizers:
+  - address

@@ -1,0 +1,49 @@
+# Tagging vX.Y.Z (root module) runs the full checks again and drafts a
+# GitHub release with the source archive, SPDX SBOM and checksums, signed
+# keyless by Sigstore. Verify with:
+#   cosign verify-blob --bundle checksums.txt.sigstore.json \
+#     --certificate-identity-regexp 'https://github.com/ramzes4rules/warren/.github/workflows/release.yml@refs/tags/v.*' \
+#     --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.x"
+      - run: make check
+      - run: make fips
+      - run: make vuln
+      - run: make licenses
+      # From v1.0 an incompatible change against the previous tag fails.
+      - run: make apidiff
+  release:
+    needs: check
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # draft release
+      id-token: write # Sigstore keyless signing
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.x"
+      - uses: sigstore/cosign-installer@v3
+      - uses: anchore/sbom-action/download-syft@v0
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
