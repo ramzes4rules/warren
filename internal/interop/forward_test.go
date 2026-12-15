@@ -20,6 +20,7 @@ import (
 	"github.com/ramzes4rules/warren/ssh/algo"
 	"github.com/ramzes4rules/warren/ssh/auth"
 	"github.com/ramzes4rules/warren/ssh/forward"
+	"github.com/ramzes4rules/warren/ssh/observe"
 	"github.com/ramzes4rules/warren/ssh/pool"
 )
 
@@ -179,7 +180,14 @@ func TestInteropForward(t *testing.T) {
 
 			// -D: an independent SOCKS5 client, by IP and by name (the
 			// server resolves it).
-			d, err := forward.Dynamic(ctx, c, forward.TCP("127.0.0.1:0"))
+			// Each connection's outcome goes to the log: where data stops if
+			// an echo comes back short.
+			logEvents := forward.WithObserver(observe.ObserverFunc(func(_ context.Context, e observe.Event) {
+				if ce, ok := e.(observe.ForwardConnEvent); ok && ce.Closed {
+					t.Logf("SOCKS connection to %s: out %d, in %d bytes, %v, err %v", ce.Target, ce.BytesOut, ce.BytesIn, ce.Duration, ce.Err)
+				}
+			}))
+			d, err := forward.Dynamic(ctx, c, forward.TCP("127.0.0.1:0"), logEvents)
 			if err != nil {
 				t.Fatal(err)
 			}

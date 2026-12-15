@@ -480,3 +480,36 @@ func TestExtensionsWire(t *testing.T) {
 		t.Errorf("Sync after Close = %v", err)
 	}
 }
+
+// TestHomeDirFallback: Win32-OpenSSH 9.5 announces home-directory and
+// answers it with a failure; HomeDir goes on to expand-path, then ".".
+func TestHomeDirFallback(t *testing.T) {
+	for name, expandOK := range map[string]bool{"expand-path": true, "realpath": false} {
+		t.Run(name, func(t *testing.T) {
+			c, _, err := startFake(t, 3, []Extension{{extHomeDir, "1"}, {extExpandPath, "1"}}, func(f *fake, r fakeReq) {
+				switch r.typ {
+				case fxpExtended:
+					if ext := r.body.str(); ext == extExpandPath && expandOK {
+						f.send(fxpName, r.id, func(b builder) builder { return b.u32(1).str("/C:/Users/me").str("").u32(0) })
+						return
+					}
+					f.status(r.id, StatusFailure)
+				case fxpRealpath:
+					f.send(fxpName, r.id, func(b builder) builder { return b.u32(1).str("/C:/Users/start").str("").u32(0) })
+				default:
+					f.status(r.id, StatusOpUnsupported)
+				}
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "/C:/Users/start"
+			if expandOK {
+				want = "/C:/Users/me"
+			}
+			if got, err := c.HomeDir(context.Background()); err != nil || got != want {
+				t.Fatalf("HomeDir = %q, %v; want %q", got, err, want)
+			}
+		})
+	}
+}

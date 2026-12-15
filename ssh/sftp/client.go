@@ -475,15 +475,26 @@ func (c *Client) ExpandPath(ctx context.Context, p string) (string, error) {
 }
 
 // HomeDir returns the user's home directory: home-directory (OpenSSH
-// 8.9+), else expand-path "~", else the starting directory.
+// 8.9+), else expand-path "~", else the starting directory. A server that
+// announces an extension but refuses it (Win32-OpenSSH 9.5 does so for
+// home-directory) falls through to the next way.
 func (c *Client) HomeDir(ctx context.Context) (string, error) {
-	switch {
-	case c.HasExtension(extHomeDir):
-		u := ""
-		r, err := c.extended(ctx, extHomeDir, 4, pathBody(u))
-		return c.name(ctx, "home-directory", "~", r, err)
-	case c.HasExtension(extExpandPath):
-		return c.ExpandPath(ctx, "~")
+	refused := func(err error) bool {
+		var se *StatusError
+		return errors.As(err, &se)
+	}
+	if c.HasExtension(extHomeDir) {
+		r, err := c.extended(ctx, extHomeDir, 4, pathBody(""))
+		p, err := c.name(ctx, "home-directory", "~", r, err)
+		if !refused(err) {
+			return p, err
+		}
+	}
+	if c.HasExtension(extExpandPath) {
+		p, err := c.ExpandPath(ctx, "~")
+		if !refused(err) {
+			return p, err
+		}
 	}
 	return c.Getwd(ctx)
 }

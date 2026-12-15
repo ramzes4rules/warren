@@ -31,7 +31,8 @@ type target struct {
 	PQ bool `json:"pq"`
 	// PQFIPS: in FIPS mode the server must negotiate mlkem768nistp256-sha256.
 	PQFIPS bool `json:"pq_fips"`
-	// Command to run; default "echo ok" (Windows targets override it).
+	// Command to run; default "echo ok". The default shell runs it (cmd.exe on
+	// Win32-OpenSSH, which itself wraps it in "cmd /c").
 	Command string `json:"command"`
 	// Forward: "openssh" (TCP and Unix socket forwarding), "tcp" (TCP
 	// only) or empty (not tested).

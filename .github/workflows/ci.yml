@@ -160,7 +160,7 @@ jobs:
           @'
           [{"name": "win32-openssh", "addr": "127.0.0.1:22", "user": "warren",
             "password": "Ssh-Interop-Pass-7", "profile": "modern",
-            "command": "cmd /c echo ok", "tui": "windows", "forward": "tcp",
+            "command": "echo ok", "tui": "windows", "forward": "tcp",
             "sftp": "windows", "scp": true}]
           '@ | Set-Content -Path "$env:RUNNER_TEMP\targets.json"
       - name: Interop
