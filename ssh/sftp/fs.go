@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"slices"
+	"strings"
 )
 
 // FS returns the remote tree under root as an fs.FS, for fs.WalkDir,
@@ -29,7 +30,9 @@ var (
 )
 
 func (r *remoteFS) path(op, name string) (string, error) {
-	if !fs.ValidPath(name) {
+	// fs.ValidPath allows "\", but Windows servers treat it as a separator:
+	// "a\..\..\x" would leave root. Such names are invalid here.
+	if !fs.ValidPath(name) || strings.Contains(name, `\`) {
 		return "", &fs.PathError{Op: op, Path: name, Err: fs.ErrInvalid}
 	}
 	if name == "." {

@@ -99,7 +99,9 @@ func TestPathOperations(t *testing.T) {
 
 	wd, err := c.Getwd(ctx)
 	must(err)
-	if want, _ := filepath.EvalSymlinks(dir); wd != filepath.ToSlash(want) && wd != filepath.ToSlash(dir) {
+	want, _ := filepath.EvalSymlinks(dir)
+	if ok := slices.Contains([]string{filepath.ToSlash(want), filepath.ToSlash(dir), "/" + filepath.ToSlash(want), "/" + filepath.ToSlash(dir)}, wd); !ok {
+		// Windows servers answer /C:/Users/....
 		t.Fatalf("Getwd = %q, want %q", wd, dir)
 	}
 
@@ -136,20 +138,25 @@ func TestPathOperations(t *testing.T) {
 	must(c.Chtimes(ctx, "a/b/file", mtime, mtime))
 	fi, err = c.Stat(ctx, "a/b/file")
 	must(err)
-	if fi.Mode().Perm() != 0o640 || !fi.ModTime().Equal(mtime) || fi.Size() != 3 {
+	windows := runtime.GOOS == "windows" // no POSIX permissions, no plain symlinks
+	if (!windows && fi.Mode().Perm() != 0o640) || !fi.ModTime().Equal(mtime) || fi.Size() != 3 {
 		t.Fatalf("after setstat: %v %v %v", fi.Mode(), fi.ModTime(), fi.Size())
 	}
 
-	must(c.Symlink(ctx, "file", "a/b/link"))
-	target, err := c.ReadLink(ctx, "a/b/link")
-	must(err)
-	if target != "file" {
-		t.Fatalf("ReadLink = %q", target)
-	}
-	lfi, err := c.Lstat(ctx, "a/b/link")
-	must(err)
-	if lfi.Mode()&fs.ModeSymlink == 0 {
-		t.Fatalf("Lstat mode = %v", lfi.Mode())
+	wantNames := []string{"c", "file"}
+	if !windows {
+		must(c.Symlink(ctx, "file", "a/b/link"))
+		target, err := c.ReadLink(ctx, "a/b/link")
+		must(err)
+		if target != "file" {
+			t.Fatalf("ReadLink = %q", target)
+		}
+		lfi, err := c.Lstat(ctx, "a/b/link")
+		must(err)
+		if lfi.Mode()&fs.ModeSymlink == 0 {
+			t.Fatalf("Lstat mode = %v", lfi.Mode())
+		}
+		wantNames = append(wantNames, "link")
 	}
 
 	must(c.Link(ctx, "a/b/file", "a/hard"))
@@ -169,7 +176,7 @@ func TestPathOperations(t *testing.T) {
 	for _, e := range list {
 		names = append(names, e.Name())
 	}
-	if !slices.Equal(names, []string{"c", "file", "link"}) {
+	if !slices.Equal(names, wantNames) {
 		t.Fatalf("ReadDir = %v", names)
 	}
 
@@ -353,7 +360,7 @@ func TestUploadDownload(t *testing.T) {
 		t.Fatalf("last progress = %+v", last)
 	}
 	fi, _ := os.Stat(filepath.Join(dir, "up"))
-	if fi.Mode().Perm() != 0o640 || !fi.ModTime().Equal(mtime) {
+	if (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o640) || !fi.ModTime().Equal(mtime) {
 		t.Fatalf("preserve: %v %v", fi.Mode(), fi.ModTime())
 	}
 
@@ -462,6 +469,10 @@ func TestDirectories(t *testing.T) {
 	if _, err := fsys.Open("../x"); !errors.Is(err, fs.ErrInvalid) {
 		t.Fatalf("Open(../x) = %v", err)
 	}
+	// A Windows server would read "\" as a separator and leave the root.
+	if _, err := fsys.Open(`sub\..\..\x`); !errors.Is(err, fs.ErrInvalid) {
+		t.Fatalf("Open with backslashes = %v", err)
+	}
 
 	// A remote symlink pointing out of the tree.
 	os.Symlink("/etc", filepath.Join(dir, "remote/tree/escape"))
@@ -479,7 +490,7 @@ func TestDirectories(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(dst, "escape")); !os.IsNotExist(err) {
 		t.Errorf("symlink to a directory was followed: %v", err)
 	}
-	if !slices.Contains(res.Skipped, "remote/tree/escape") {
+	if runtime.GOOS != "windows" && !slices.Contains(res.Skipped, "remote/tree/escape") {
 		t.Errorf("Skipped = %v, want the directory link", res.Skipped)
 	}
 }

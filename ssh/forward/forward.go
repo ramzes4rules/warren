@@ -352,7 +352,10 @@ func (f *Forward) handle(c net.Conn) {
 	start := time.Now()
 	ev := observe.ForwardConnEvent{Type: f.typ, Listen: f.listen.String(), Target: f.target.String()}
 	if ra := c.RemoteAddr(); ra != nil {
-		ev.Origin = ra.String()
+		// Unix-socket clients are unnamed: macOS reports "", Linux "@".
+		if ev.Origin = ra.String(); ev.Origin == "" || ev.Origin == "@" {
+			ev.Origin = ra.Network()
+		}
 	}
 
 	t, err := f.open(c, &ev.Target)

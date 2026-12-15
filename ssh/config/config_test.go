@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -51,7 +52,7 @@ Host *
 	if h.Hostname != "web.example.com" || h.Port != 2222 || h.User != "alice" {
 		t.Fatalf("host = %s:%d user %s", h.Hostname, h.Port, h.User)
 	}
-	want := []string{"/home/u/.ssh/web_alice", "/home/u/.ssh/with space"}
+	want := []string{filepath.FromSlash("/home/u/.ssh/web_alice"), filepath.FromSlash("/home/u/.ssh/with space")}
 	if !slices.Equal(h.IdentityFiles, want) {
 		t.Fatalf("IdentityFiles = %q, want %q", h.IdentityFiles, want)
 	}
@@ -64,7 +65,7 @@ Host *
 		t.Fatalf("db = %+v", other)
 	}
 	// Command-line user beats User lines.
-	if u := resolve(t, c, "web", WithUser("root")); u.User != "root" || u.IdentityFiles[0] != "/home/u/.ssh/web_root" {
+	if u := resolve(t, c, "web", WithUser("root")); u.User != "root" || u.IdentityFiles[0] != filepath.FromSlash("/home/u/.ssh/web_root") {
 		t.Fatalf("WithUser: %s %q", u.User, u.IdentityFiles)
 	}
 }
@@ -74,10 +75,10 @@ func TestDefaults(t *testing.T) {
 	if h.Port != 22 || h.User != "local" || h.StrictHostKeyChecking != "ask" || !h.PubkeyAuthentication || h.GSSAPIAuthentication {
 		t.Fatalf("defaults = %+v", h)
 	}
-	if len(h.IdentityFiles) != 5 || h.IdentityFiles[0] != "/home/u/.ssh/id_rsa" {
+	if len(h.IdentityFiles) != 5 || h.IdentityFiles[0] != filepath.FromSlash("/home/u/.ssh/id_rsa") {
 		t.Fatalf("default identities = %q", h.IdentityFiles)
 	}
-	if !slices.Equal(h.UserKnownHostsFiles, []string{"/home/u/.ssh/known_hosts", "/home/u/.ssh/known_hosts2"}) {
+	if !slices.Equal(h.UserKnownHostsFiles, []string{filepath.FromSlash("/home/u/.ssh/known_hosts"), filepath.FromSlash("/home/u/.ssh/known_hosts2")}) {
 		t.Fatalf("known hosts = %q", h.UserKnownHostsFiles)
 	}
 	if h.ProxyJump != nil || h.ProxyCommand != "" || h.IdentityAgent != "" {
@@ -137,11 +138,11 @@ Match all
 	if h.ServerAliveInterval != 5*time.Second {
 		t.Fatal("Match all ignored")
 	}
-	if slices.Contains(h.IdentityFiles, "/home/u/.ssh/admin") {
+	if slices.Contains(h.IdentityFiles, filepath.FromSlash("/home/u/.ssh/admin")) {
 		t.Fatal("Match user admin matched for user local")
 	}
 	a := resolve(t, c, "short", WithUser("admin"))
-	if !slices.Contains(a.IdentityFiles, "/home/u/.ssh/admin") {
+	if !slices.Contains(a.IdentityFiles, filepath.FromSlash("/home/u/.ssh/admin")) {
 		t.Fatalf("Match originalhost+user: %q", a.IdentityFiles)
 	}
 	if len(c.Unsupported) != 1 || !strings.Contains(c.Unsupported[0], "exec") {
@@ -202,7 +203,7 @@ Host b
   IdentityAgent none
 `)
 	a := resolve(t, c, "a")
-	if !slices.Equal(a.ProxyJump, []string{"bastion", "admin@jump2:2200"}) || a.IdentityAgent != "/home/u/agent.sock" {
+	if !slices.Equal(a.ProxyJump, []string{"bastion", "admin@jump2:2200"}) || a.IdentityAgent != filepath.FromSlash("/home/u/agent.sock") {
 		t.Fatalf("a = %q %q", a.ProxyJump, a.IdentityAgent)
 	}
 	b := resolve(t, c, "b")
@@ -225,7 +226,7 @@ Host badtok
   IdentityFile ~/%Z
 `)
 	h := resolve(t, c, "x", WithUser("r"))
-	if h.IdentityFiles[0] != "/keys/r@real:2022-x-%" || h.CertificateFiles[0] != "/home/u/certs/local" {
+	if h.IdentityFiles[0] != filepath.FromSlash("/keys/r@real:2022-x-%") || h.CertificateFiles[0] != filepath.FromSlash("/home/u/certs/local") {
 		t.Fatalf("expanded = %q %q", h.IdentityFiles, h.CertificateFiles)
 	}
 	if _, err := c.Resolve("bad", WithHome("/h")); err == nil {
@@ -325,6 +326,13 @@ Host fipsbad
 // TestAgainstOpenSSH compares resolution with `ssh -G` for a set of configs.
 func TestAgainstOpenSSH(t *testing.T) {
 	bin, err := exec.LookPath("ssh")
+	if runtime.GOOS == "windows" {
+		// Prefer Win32-OpenSSH: Git for Windows puts an MSYS ssh first in
+		// PATH, which prints paths as /c/Users/....
+		if native := filepath.Join(os.Getenv("WINDIR"), "System32", "OpenSSH", "ssh.exe"); fileExists(native) {
+			bin, err = native, nil
+		}
+	}
 	if err != nil {
 		t.Skip("ssh not installed")
 	}
@@ -416,6 +424,9 @@ Host *
 				if strings.HasPrefix(got, "~/") {
 					got = filepath.Join(home, got[2:])
 				}
+				if k == "userknownhostsfile" {
+					got, want = samePaths(got), samePaths(want)
+				}
 				if got != want {
 					t.Errorf("config %d, %s: %s = %q, ssh -G says %q", i, alias, k, want, got)
 				}
@@ -443,6 +454,7 @@ func timeoutStr(d time.Duration) string {
 func TestLoadAndGet(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir on Windows
 	os.MkdirAll(filepath.Join(home, ".ssh"), 0o700)
 	os.WriteFile(filepath.Join(home, ".ssh", "config"), []byte("Host *\n  Compression yes\n  SendEnv LANG LC_*\n"), 0o600)
 	c, err := Load()
@@ -463,4 +475,26 @@ func TestLoadAndGet(t *testing.T) {
 	if _, err := c.Resolve(""); err == nil {
 		t.Fatal("empty host accepted")
 	}
+}
+
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}
+
+// samePaths normalizes a space-separated path list for comparison across
+// OpenSSH builds: separators, MSYS drive prefixes (/c/Users), drive case.
+func samePaths(list string) string {
+	fields := strings.Fields(list)
+	for i, f := range fields {
+		f = filepath.ToSlash(f)
+		if len(f) >= 3 && f[0] == '/' && f[2] == '/' && runtime.GOOS == "windows" {
+			f = f[1:2] + ":" + f[2:] // /c/Users -> c:/Users
+		}
+		if len(f) >= 2 && f[1] == ':' {
+			f = strings.ToUpper(f[:1]) + f[1:]
+		}
+		fields[i] = f
+	}
+	return strings.Join(fields, " ")
 }

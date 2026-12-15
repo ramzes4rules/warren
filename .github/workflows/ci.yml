@@ -12,11 +12,11 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Go comes from go.mod (go-version-file): the minimum supported version,
+# so CI fails if code needs a newer one. When Go 1.28 is released, add a
+# job with go-version: "1.28.x" (the latest two releases are supported).
 env:
   CGO_ENABLED: "0"
-  # Supported Go versions: the latest two releases, not below go.mod (1.27.5).
-  # Add "1.28.x" here when Go 1.28 is released.
-  GO_VERSION: "1.27.x"
 
 jobs:
   lint:
@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version: ${{ env.GO_VERSION }}
+          go-version-file: go.mod
           cache-dependency-path: |
             go.sum
             tools/go.sum
@@ -62,7 +62,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version: ${{ env.GO_VERSION }}
+          go-version-file: go.mod
       # Plain go commands, not make: no GNU make on every runner image.
       # tuitest only compiles here (it needs the interop servers).
       - name: Build and test (main, vt, otel, tuitest modules)
@@ -83,7 +83,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version: ${{ env.GO_VERSION }}
+          go-version-file: go.mod
       - run: |
           for target in linux/amd64 linux/arm64 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64; do
             echo "== $target"
@@ -99,7 +99,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version: ${{ env.GO_VERSION }}
+          go-version-file: go.mod
       - run: make fips
 
   coverage:
@@ -108,7 +108,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version: ${{ env.GO_VERSION }}
+          go-version-file: go.mod
       # Library packages: >= 80% (make cover fails below).
       - run: make cover
 
@@ -120,7 +120,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version: ${{ env.GO_VERSION }}
+          go-version-file: go.mod
       - name: Start OpenSSH 9/10, Fedora, Dropbear, legacy, Kerberos (MIT and AD)
         run: make interop-up
       - run: make interop
@@ -140,20 +140,20 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version: ${{ env.GO_VERSION }}
+          go-version-file: go.mod
       - name: Start Win32-OpenSSH server
         shell: pwsh
         run: |
           $cap = Get-WindowsCapability -Online -Name 'OpenSSH.Server*'
           if ($cap.State -ne 'Installed') { Add-WindowsCapability -Online -Name $cap.Name | Out-Null }
           # Throwaway account for this runner only.
-          $pw = ConvertTo-SecureString 'Warren-Interop-1' -AsPlainText -Force
+          $pw = ConvertTo-SecureString 'Ssh-Interop-Pass-7' -AsPlainText -Force
           New-LocalUser -Name warren -Password $pw -PasswordNeverExpires | Out-Null
           Start-Service sshd
           & "$env:WINDIR\System32\OpenSSH\sshd.exe" -V 2>&1 | Write-Host
           @'
           [{"name": "win32-openssh", "addr": "127.0.0.1:22", "user": "warren",
-            "password": "Warren-Interop-1", "profile": "modern",
+            "password": "Ssh-Interop-Pass-7", "profile": "modern",
             "command": "cmd /c echo ok", "tui": "windows", "forward": "tcp",
             "sftp": "windows", "scp": true}]
           '@ | Set-Content -Path "$env:RUNNER_TEMP\targets.json"
@@ -177,17 +177,17 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version: ${{ env.GO_VERSION }}
+          go-version-file: go.mod
       - name: Start the system sshd with a throwaway account
         run: |
-          sudo sysadminctl -addUser warren -password 'Warren-Interop-1' -home /Users/warren
+          sudo sysadminctl -addUser warren -password 'Ssh-Interop-Pass-7' -home /Users/warren
           sudo createhomedir -c -u warren >/dev/null
           sudo launchctl load -w /System/Library/LaunchDaemons/ssh.plist || sudo systemsetup -f -setremotelogin on
           for i in $(seq 1 30); do nc -z 127.0.0.1 22 && break; sleep 1; done
           ssh -V
           cat > "$RUNNER_TEMP/targets.json" <<'JSON'
           [{"name": "macos-openssh", "addr": "127.0.0.1:22", "user": "warren",
-            "password": "Warren-Interop-1", "profile": "modern",
+            "password": "Ssh-Interop-Pass-7", "profile": "modern",
             "forward": "openssh", "sftp": "openssh", "scp": true}]
           JSON
       - name: Interop
