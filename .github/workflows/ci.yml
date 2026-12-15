@@ -149,6 +149,8 @@ jobs:
           # Throwaway account for this runner only.
           $pw = ConvertTo-SecureString 'Ssh-Interop-Pass-7' -AsPlainText -Force
           New-LocalUser -Name warren -Password $pw -PasswordNeverExpires | Out-Null
+          # New-LocalUser adds the account to no group; logons need Users.
+          Add-LocalGroupMember -Group Users -Member warren
           Start-Service sshd
           & "$env:WINDIR\System32\OpenSSH\sshd.exe" -V 2>&1 | Write-Host
           @'
@@ -168,6 +170,10 @@ jobs:
         env:
           WARREN_INTEROP: "1"
         run: cd tuitest && WARREN_INTEROP_TARGETS="$RUNNER_TEMP/targets.json" go test -count=1 -v -run WindowsConsole ./...
+      - name: sshd log
+        if: failure()
+        shell: pwsh
+        run: Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 60 | Format-Table -AutoSize -Wrap TimeCreated, Message
 
   # macOS client against the system OpenSSH server of the runner: completes
   # the client matrix (Linux: containers above; Windows: Win32-OpenSSH).
@@ -182,6 +188,9 @@ jobs:
         run: |
           sudo sysadminctl -addUser warren -password 'Ssh-Interop-Pass-7' -home /Users/warren
           sudo createhomedir -c -u warren >/dev/null
+          # Remote Login may be limited to com.apple.access_ssh: allow warren.
+          sudo dseditgroup -o create -q com.apple.access_ssh 2>/dev/null || true
+          sudo dseditgroup -o edit -a warren -t user com.apple.access_ssh
           sudo launchctl load -w /System/Library/LaunchDaemons/ssh.plist || sudo systemsetup -f -setremotelogin on
           for i in $(seq 1 30); do nc -z 127.0.0.1 22 && break; sleep 1; done
           ssh -V
@@ -194,4 +203,6 @@ jobs:
         env:
           WARREN_INTEROP: "1"
         run: WARREN_INTEROP_TARGETS="$RUNNER_TEMP/targets.json" go test -count=1 -v -run 'Interop(Smoke|Forward|SFTP|SCP)' ./internal/interop
-
+      - name: sshd log
+        if: failure()
+        run: log show --last 15m --predicate 'process == "sshd" OR process == "sshd-session"' --style compact | tail -80
