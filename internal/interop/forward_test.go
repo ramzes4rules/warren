@@ -194,6 +194,13 @@ func TestInteropForward(t *testing.T) {
 			defer d.Close()
 			socks, _ := proxy.SOCKS5("tcp", d.Addr().String(), nil, proxy.Direct)
 			for _, host := range []string{"127.0.0.1", "localhost"} {
+				if host == "localhost" && strings.Contains(c.Info().ServerVersion, "_for_Windows") {
+					// Win32-OpenSSH resolves "localhost" to ::1 first; the
+					// target listens on IPv4 only, and the server closes the
+					// channel without trying 127.0.0.1 (seen with 9.5).
+					t.Log("SOCKS by name skipped: Win32-OpenSSH does not fall back from ::1 to 127.0.0.1")
+					continue
+				}
 				conn, err := socks.Dial("tcp", net.JoinHostPort(host, remotePort))
 				if err != nil {
 					t.Fatalf("SOCKS %s: %v", host, err)
