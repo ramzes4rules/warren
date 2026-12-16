@@ -208,6 +208,7 @@ func TestLocal(t *testing.T) {
 	s := server(t)
 	c := dial(t, s)
 	ev := &events{}
+	ran := 0 // subtests not skipped: each adds 2 forward and 4 conn events
 	for _, tc := range []struct{ name, listen, target string }{
 		{"tcp-tcp", "tcp", "tcp"}, {"tcp-unix", "tcp", "unix"}, {"unix-tcp", "unix", "tcp"},
 	} {
@@ -215,6 +216,7 @@ func TestLocal(t *testing.T) {
 			if !unixEOF && (tc.listen == "unix" || tc.target == "unix") {
 				t.Skip("unix half-close is unreliable on Windows")
 			}
+			ran++
 			listen := forward.TCP("127.0.0.1:0")
 			if tc.listen == "unix" {
 				listen = forward.Unix(filepath.Join(t.TempDir(), "l.sock"))
@@ -254,11 +256,11 @@ func TestLocal(t *testing.T) {
 			}
 		}
 	}
-	if closed != 6 || len(conns) != 12 {
+	if closed != 2*ran || len(conns) != 4*ran {
 		t.Errorf("%d events, %d closes", len(conns), closed)
 	}
 	fw := ev.forwards()
-	if len(fw) != 6 || fw[0].Stopped || !fw[1].Stopped || fw[1].Err != nil || fw[0].Type != "local" {
+	if len(fw) != 2*ran || fw[0].Stopped || !fw[1].Stopped || fw[1].Err != nil || fw[0].Type != "local" {
 		t.Errorf("forward events = %+v", fw)
 	}
 }
