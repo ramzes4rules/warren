@@ -1,7 +1,8 @@
 # Tagging vX.Y.Z (root module) runs the full checks again and drafts a
 # GitHub release with the source archive, the wssh test client for Linux,
 # Windows and macOS (amd64, arm64), SPDX SBOMs and checksums, signed
-# keyless by Sigstore. Verify with:
+# keyless by Sigstore (protobuf bundle format, cosign v3). Verify with
+# cosign v2.4 or later:
 #   cosign verify-blob --bundle checksums.txt.sigstore.json \
 #     --certificate-identity-regexp 'https://github.com/ramzes4rules/warren/.github/workflows/release.yml@refs/tags/v.*' \
 #     --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
@@ -40,7 +41,7 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - uses: sigstore/cosign-installer@v3
+      - uses: sigstore/cosign-installer@v4
       - uses: anchore/sbom-action/download-syft@v0
       - uses: goreleaser/goreleaser-action@v6
         with:
