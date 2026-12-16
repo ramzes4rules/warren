@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -104,6 +105,14 @@ func target(l net.Listener) forward.Endpoint {
 	}
 	return forward.TCP(l.Addr().String())
 }
+
+// unixEOF reports whether a half-close reliably reaches a reader already
+// blocked on a unix socket. On Windows AF_UNIX it sometimes does not (Go's
+// own net tests skip unix EOF checks there: "unix sockets not reliable on
+// windows"), and an echo over a unix leg can then hang until the test
+// times out. The forwarding logic is the same on every OS; Linux and macOS
+// cover it.
+var unixEOF = runtime.GOOS != "windows"
 
 // roundTrip connects to addr, sends msg, half-closes and expects the echo.
 func roundTrip(t testing.TB, network, addr, msg string) {
@@ -203,6 +212,9 @@ func TestLocal(t *testing.T) {
 		{"tcp-tcp", "tcp", "tcp"}, {"tcp-unix", "tcp", "unix"}, {"unix-tcp", "unix", "tcp"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if !unixEOF && (tc.listen == "unix" || tc.target == "unix") {
+				t.Skip("unix half-close is unreliable on Windows")
+			}
 			listen := forward.TCP("127.0.0.1:0")
 			if tc.listen == "unix" {
 				listen = forward.Unix(filepath.Join(t.TempDir(), "l.sock"))
@@ -323,7 +335,9 @@ func TestRemote(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			roundTrip(t, network, f.Addr().String(), strings.Repeat("r", 100000))
+			if network == "tcp" || unixEOF {
+				roundTrip(t, network, f.Addr().String(), strings.Repeat("r", 100000))
+			}
 			if f.Type() != forward.TypeRemote {
 				t.Errorf("Type = %q", f.Type())
 			}
